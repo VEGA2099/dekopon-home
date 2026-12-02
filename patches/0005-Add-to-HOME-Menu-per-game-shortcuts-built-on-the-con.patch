@@ -1,4 +1,4 @@
-From 22b63dd21616d883896272512c324a6ee1770b17 Mon Sep 17 00:00:00 2001
+From 20f54ab0b2ce0de6f603056d460c221c880ea22b Mon Sep 17 00:00:00 2001
 From: VEGA2099 <VEGA2099@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 14:06:39 -0600
 Subject: [PATCH 5/5] Add to HOME Menu: per-game shortcuts built on the console
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01CP9EQh5eu72X3RfXDygQKN
 ---
  src/citra_switch/CMakeLists.txt               |   34 +
  src/citra_switch/citra_switch.cpp             |    7 +
- src/citra_switch/forwarder/forwarder.cpp      | 1538 +++++++++++++++++
+ src/citra_switch/forwarder/forwarder.cpp      | 1559 +++++++++++++++++
  src/citra_switch/forwarder/forwarder.h        |   22 +
  .../forwarder/forwarder_structs.h             |  259 +++
  src/citra_switch/forwarder/hbl/LICENSE.md     |    5 +
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01CP9EQh5eu72X3RfXDygQKN
  src/citra_switch/forwarder/hbl/main.c         |  548 ++++++
  src/citra_switch/forwarder/hbl/trampoline.s   |   47 +
  src/citra_switch/shell/shell_library.cpp      |   46 +
- 10 files changed, 2769 insertions(+)
+ 10 files changed, 2790 insertions(+)
  create mode 100644 src/citra_switch/forwarder/forwarder.cpp
  create mode 100644 src/citra_switch/forwarder/forwarder.h
  create mode 100644 src/citra_switch/forwarder/forwarder_structs.h
@@ -129,10 +129,10 @@ index 2b479bd..4b1391e 100644
      SwitchFrontend::ShutdownProfileCapture();
 diff --git a/src/citra_switch/forwarder/forwarder.cpp b/src/citra_switch/forwarder/forwarder.cpp
 new file mode 100644
-index 0000000..43f1872
+index 0000000..49f940b
 --- /dev/null
 +++ b/src/citra_switch/forwarder/forwarder.cpp
-@@ -0,0 +1,1538 @@
+@@ -0,0 +1,1559 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// HOME Menu shortcuts for Dekopon: a 3DS game on the HOME Menu with its own icon
 +// and name, starting straight into it.
@@ -845,9 +845,30 @@ index 0000000..43f1872
 +        std::memcpy(destination, clean.data(), length);
 +}
 +
++// libnx moved the title entries into lang_data (for the 21.0.0+ compressed format);
++// older libnx has them directly as lang. Works with either.
++template <typename T>
++auto nacp_languages(T &nacp, int) -> decltype((nacp.lang_data.lang))
++{
++    return nacp.lang_data.lang;
++}
++template <typename T>
++auto nacp_languages(T &nacp, long) -> decltype((nacp.lang))
++{
++    return nacp.lang;
++}
++template <typename T>
++auto nacp_plain_titles(T &nacp, int) -> decltype((void)nacp.titles_data_format)
++{
++    nacp.titles_data_format = 0; // Uncompressed title entries, as written below.
++}
++template <typename T>
++void nacp_plain_titles(T &, long) {}
++
 +void patch_nacp(NacpStruct &nacp, const std::string &name, u64 tid)
 +{
-+    for (auto &lang : nacp.lang) {
++    nacp_plain_titles(nacp, 0);
++    for (auto &lang : nacp_languages(nacp, 0)) {
 +        if (!name.empty())
 +            copy_nacp_text(lang.name, sizeof(lang.name), name);
 +    }
