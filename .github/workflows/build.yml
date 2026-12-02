@@ -1,0 +1,79 @@
+name: Build Dekopon HOME
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  # Upstream Dekopon commit the patches apply to.
+  UPSTREAM_REPO: https://github.com/PalindromicBreadLoaf/dekopon.git
+  UPSTREAM_COMMIT: 2beaa3b
+  SWITCH_DEV_IMAGE: ghcr.io/autorunhq/switch-dev:2026.10.12
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/autorunhq/switch-dev:2026.10.12
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v4
+        with:
+          path: home
+
+      - name: Fetch upstream Dekopon
+        run: |
+          git config --global --add safe.directory '*'
+          git config --global user.name "dekopon-home CI"
+          git config --global user.email "ci@users.noreply.github.com"
+          git clone "$UPSTREAM_REPO" dekopon
+          cd dekopon
+          git checkout "$UPSTREAM_COMMIT"
+
+      - name: Apply patches
+        run: |
+          cd dekopon
+          git am --3way ../home/patches/*.patch
+          git log --oneline -8
+
+      - name: Fetch submodules
+        run: |
+          cd dekopon
+          git submodule sync --recursive
+          git submodule update --init --recursive --depth 1 || git submodule update --init --recursive
+
+      - name: Toolchain check
+        run: |
+          echo "DEVKITPRO=$DEVKITPRO"
+          ls "$DEVKITPRO/libnx/lib" | head -50
+          if [ ! -f "$DEVKITPRO/libnx/lib/libdeko3d.a" ]; then
+            echo "deko3d missing, installing"
+            (dkp-pacman -Sy --noconfirm deko3d || pacman -Sy --noconfirm deko3d)
+          fi
+          ls "$DEVKITPRO/tools/bin" | grep -E "elf2nso|npdmtool|nacptool|elf2nro"
+          cmake --version
+
+      - name: Configure
+        run: |
+          cd dekopon
+          cmake -S . -B build/switch -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+
+      - name: Build
+        run: |
+          cd dekopon
+          cmake --build build/switch --target citra_switch_nro -j"$(nproc)"
+
+      - name: Package
+        run: |
+          mkdir -p out/switch
+          cp dekopon/build/switch/src/citra_switch/dekopon.nro out/switch/dekopon.nro
+          sha256sum out/switch/dekopon.nro
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: dekopon-home
+          path: out/

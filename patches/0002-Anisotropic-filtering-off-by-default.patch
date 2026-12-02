@@ -1,0 +1,25 @@
+From 1cd209296193ce01624b5a5ad649da8e4c52d39b Mon Sep 17 00:00:00 2001
+From: danfromtico <tiicu@proton.me>
+Date: Wed, 21 Oct 2026 20:43:22 -0300
+Subject: [PATCH 2/5] Anisotropic filtering off by default
+
+---
+ src/common/settings.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/common/settings.h b/src/common/settings.h
+index 547f9b8..216f776 100644
+--- a/src/common/settings.h
++++ b/src/common/settings.h
+@@ -598,7 +598,7 @@ struct Values {
+     SwitchableSetting<TextureFilter> texture_filter{TextureFilter::NoFilter, Keys::texture_filter};
+     SwitchableSetting<TextureSampling> texture_sampling{TextureSampling::GameControlled,
+                                                         Keys::texture_sampling};
+-    SwitchableSetting<AnisotropicFiltering> anisotropic_filtering{AnisotropicFiltering::X16,
++    SwitchableSetting<AnisotropicFiltering> anisotropic_filtering{AnisotropicFiltering::Off,
+                                                                   Keys::anisotropic_filtering};
+     SwitchableSetting<u16, true> delay_game_render_thread_us{0, 0, 65000,
+                                                              Keys::delay_game_render_thread_us};
+-- 
+2.43.0
+

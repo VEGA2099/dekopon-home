@@ -1,0 +1,103 @@
+From f887c5f2c2feee6483fd52c4c628900523a32a1f Mon Sep 17 00:00:00 2001
+From: danfromtico <tiicu@proton.me>
+Date: Wed, 21 Oct 2026 20:43:26 -0300
+Subject: [PATCH 4/5] Shader workers use core 3 when the system grants it
+
+ With core 3 in the process's core mask (some launches, such as forwarders, grant it), one shader worker runs there and the other on core 0. Otherwise both stay on core 0.
+---
+ src/common/horizon_thread.cpp                  | 11 +++++++++++
+ src/common/horizon_thread.h                    |  6 ++++++
+ .../renderer_vulkan/vk_pipeline_cache.cpp      | 18 ++++++++++++++++--
+ 3 files changed, 33 insertions(+), 2 deletions(-)
+
+diff --git a/src/common/horizon_thread.cpp b/src/common/horizon_thread.cpp
+index 0bfa875..313ccbd 100644
+--- a/src/common/horizon_thread.cpp
++++ b/src/common/horizon_thread.cpp
+@@ -33,6 +33,13 @@ bool TryPin(std::uint32_t core_id) {
+ }
+ } // namespace
+ 
++bool IsCoreAvailable(std::uint32_t core_id) {
++    u64 allowed_cores{};
++    return core_id < 64 &&
++           R_SUCCEEDED(svcGetInfo(&allowed_cores, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)) &&
++           (allowed_cores & (1ULL << core_id)) != 0;
++}
++
+ bool PinCurrentThread(std::uint32_t core_id) {
+     return TryPin(core_id);
+ }
+@@ -92,6 +99,10 @@ std::uint64_t GetTotalMemorySize() {
+ 
+ #else
+ 
++bool IsCoreAvailable(std::uint32_t) {
++    return false;
++}
++
+ bool PinCurrentThread(std::uint32_t) {
+     return false;
+ }
+diff --git a/src/common/horizon_thread.h b/src/common/horizon_thread.h
+index 2d5648c..5329022 100644
+--- a/src/common/horizon_thread.h
++++ b/src/common/horizon_thread.h
+@@ -12,6 +12,12 @@ namespace Common::Horizon {
+ inline constexpr std::uint32_t CoreFrontend = 0; // Main thread, GPU support, shader compilation.
+ inline constexpr std::uint32_t CoreAudio = 1;    // Audio output.
+ inline constexpr std::uint32_t CoreEmu = 2;      // Emulation thread.
++// The system's core. Some launches grant it to the process too (see IsCoreAvailable); it is
++// shared with the system, so only background work goes there.
++inline constexpr std::uint32_t CoreSystem = 3;
++
++// Whether the process may run threads on `core_id`.
++bool IsCoreAvailable(std::uint32_t core_id);
+ 
+ // Pins the calling thread to `core_id`.
+ bool PinCurrentThread(std::uint32_t core_id);
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+index aefc880..1ef2517 100644
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -68,13 +68,27 @@ std::size_t GetCompileWorkerCount() {
+ 
+ std::size_t GetShaderWorkerCount() {
+ #ifdef __SWITCH__
+-    // Two on core 0, so one long shader compile does not stall the rest of the queue.
++    // Two, so one long shader compile does not stall the rest of the queue.
+     return 2;
+ #else
+     return GetCompileWorkerCount();
+ #endif
+ }
+ 
++#ifdef __SWITCH__
++// One worker on the system's core when the process is granted it, the other on core 0, so the
++// second compile no longer takes time from the main loop and the GPU thread there. Both on
++// core 0 otherwise.
++std::vector<std::uint32_t> GetShaderWorkerCores() {
++    if (Common::Horizon::IsCoreAvailable(Common::Horizon::CoreSystem)) {
++        LOG_INFO(Render_Vulkan, "Shader workers run on cores {} and {}",
++                 Common::Horizon::CoreSystem, Common::Horizon::CoreFrontend);
++        return {Common::Horizon::CoreSystem, Common::Horizon::CoreFrontend};
++    }
++    return {Common::Horizon::CoreFrontend};
++}
++#endif
++
+ #ifdef __SWITCH__
+ Common::ThreadPriority GetCompileWorkerPriority(bool async_shader_compilation) {
+     return async_shader_compilation ? Common::ThreadPriority::Low
+@@ -120,7 +134,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
+       shader_workers{GetShaderWorkerCount(),
+                      "Shader workers",
+                      {},
+-                     {Common::Horizon::CoreFrontend},
++                     GetShaderWorkerCores(),
+                      GetCompileWorkerPriority(async_shader_compilation)},
+ #else
+       pipeline_workers{num_worker_threads, "Pipeline workers"},
+-- 
+2.43.0
+

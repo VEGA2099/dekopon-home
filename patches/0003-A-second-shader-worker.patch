@@ -1,0 +1,42 @@
+From eb0324e6d40f37ff4133888e86dab2c3af838a08 Mon Sep 17 00:00:00 2001
+From: danfromtico <tiicu@proton.me>
+Date: Wed, 21 Oct 2026 20:43:22 -0300
+Subject: [PATCH 3/5] A second shader worker
+
+ One long shader compile no longer stalls the rest of the queue, for fewer freezes.
+---
+ src/video_core/renderer_vulkan/vk_pipeline_cache.cpp | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+index 19e7486..aefc880 100644
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -66,6 +66,15 @@ std::size_t GetCompileWorkerCount() {
+ #endif
+ }
+ 
++std::size_t GetShaderWorkerCount() {
++#ifdef __SWITCH__
++    // Two on core 0, so one long shader compile does not stall the rest of the queue.
++    return 2;
++#else
++    return GetCompileWorkerCount();
++#endif
++}
++
+ #ifdef __SWITCH__
+ Common::ThreadPriority GetCompileWorkerPriority(bool async_shader_compilation) {
+     return async_shader_compilation ? Common::ThreadPriority::Low
+@@ -108,7 +117,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
+                        {},
+                        {Common::Horizon::CoreAudio},
+                        GetCompileWorkerPriority(async_shader_compilation)},
+-      shader_workers{num_worker_threads,
++      shader_workers{GetShaderWorkerCount(),
+                      "Shader workers",
+                      {},
+                      {Common::Horizon::CoreFrontend},
+-- 
+2.43.0
+
