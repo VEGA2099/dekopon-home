@@ -1,0 +1,50 @@
+name: Publish build
+
+# Publishes a successful build's NRO as a GitHub release, so it can be
+# downloaded from the Releases page.
+on:
+  workflow_run:
+    workflows: ["Build Dekopon HOME"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Build run ID to publish"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@v4
+        with:
+          name: dekopon-home
+          path: out
+          run-id: ${{ github.event.inputs.run_id || github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check the NRO
+        run: |
+          ls -la out/switch
+          sha256sum out/switch/dekopon.nro
+          for f in fwd hbl.nso hbl.npdm default.nacp; do
+            if grep -aq "$f" out/switch/dekopon.nro; then echo "found $f"; else echo "MISSING $f"; exit 1; fi
+          done
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.inputs.run_id || github.event.workflow_run.id }}
+        run: |
+          tag="build-${RUN_ID}"
+          gh release create "$tag" out/switch/dekopon.nro \
+            -R "${{ github.repository }}" \
+            --title "Dekopon HOME (${tag})" \
+            --notes "Dekopon with Add to HOME Menu and tico-dekopon's performance patches. Copy dekopon.nro to sdmc:/switch/dekopon.nro." \
+            --prerelease
