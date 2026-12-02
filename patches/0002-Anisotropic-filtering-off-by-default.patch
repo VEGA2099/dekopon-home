@@ -1,7 +1,7 @@
 From 1cd209296193ce01624b5a5ad649da8e4c52d39b Mon Sep 17 00:00:00 2001
 From: danfromtico <tiicu@proton.me>
 Date: Wed, 21 Oct 2026 20:43:22 -0300
-Subject: [PATCH 2/5] Anisotropic filtering off by default
+Subject: [PATCH 2/6] Anisotropic filtering off by default
 
 ---
  src/common/settings.h | 2 +-

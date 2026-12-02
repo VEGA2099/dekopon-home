@@ -1,7 +1,7 @@
 From 528c5b62a2be3ece1a326ce8ca4c43fb5142a4b4 Mon Sep 17 00:00:00 2001
 From: danfromtico <tiicu@proton.me>
 Date: Wed, 21 Oct 2026 20:43:21 -0300
-Subject: [PATCH 1/5] Vulkan from switch-dev's mesa instead of NXVK
+Subject: [PATCH 1/6] Vulkan from switch-dev's mesa instead of NXVK
 
  Links the mesa-switch NVK libvulkan.a of ghcr.io/autorunhq/switch-dev:2026.10.12. NXVK's submodule is gone. libvulkan.a brings its own posix_memalign, so ours is left out in Vulkan builds.
 ---

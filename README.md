@@ -7,6 +7,13 @@
 
 This repository holds only patches on top of upstream Dekopon (`patches/`) and the GitHub Actions workflow that builds the NRO. The build result is under **Actions → latest run → Artifacts → dekopon-home**.
 
+## SteamGridDB artwork
+
+To use SteamGridDB artwork for the shortcut icons, put your own SteamGridDB API key
+(steamgriddb.com → Preferences → API) on the first line of
+`sdmc:/switch/dekopon/steamgriddb.txt`. Without it, the GameTDB box art or the game's
+own 3DS icon is used. The key is never stored in this repository.
+
 ## Install
 
 Copy `switch/dekopon.nro` to `sdmc:/switch/dekopon.nro`. Everything else (ROMs, saves, settings) stays in `sdmc:/switch/dekopon/` as with upstream Dekopon. Shortcuts keep their launch settings in `sdmc:/switch/dekopon/forwarders/`.
@@ -23,4 +30,4 @@ Do not use the in-app updater: it would replace this build with upstream Dekopon
 
 ### Español
 
-Dekopon con **"Agregar al menú HOME"** (opción `X` sobre el juego → *Add to HOME Menu*) y las mejoras de rendimiento de tico-dekopon. El `.nro` se descarga en **Actions → última ejecución → Artifacts**. Cópialo a `sdmc:/switch/dekopon.nro`. No uses el actualizador interno de Dekopon, porque lo reemplazaría por la versión oficial.
+Dekopon con **"Agregar al menú HOME"** (opción `X` sobre el juego → *Add to HOME Menu*) y las mejoras de rendimiento de tico-dekopon. El `.nro` se descarga en **Actions → última ejecución → Artifacts**. Cópialo a `sdmc:/switch/dekopon.nro`. No uses el actualizador interno de Dekopon, porque lo reemplazaría por la versión oficial. Para portadas de SteamGridDB, pon tu API key en la primera línea de `sdmc:/switch/dekopon/steamgriddb.txt`.
