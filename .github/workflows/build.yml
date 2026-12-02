@@ -7,7 +7,7 @@ on:
 env:
   # Upstream Dekopon commit the patches apply to.
   UPSTREAM_REPO: https://github.com/PalindromicBreadLoaf/dekopon.git
-  UPSTREAM_COMMIT: 2beaa3b
+  UPSTREAM_COMMIT: dfba28f
   SWITCH_DEV_IMAGE: ghcr.io/autorunhq/switch-dev:2026.10.12
 
 jobs:

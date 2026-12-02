@@ -1,61 +1,58 @@
-From 20f54ab0b2ce0de6f603056d460c221c880ea22b Mon Sep 17 00:00:00 2001
-From: VEGA2099 <VEGA2099@users.noreply.github.com>
-Date: Wed, 2 Dec 2026 14:06:39 -0600
-Subject: [PATCH 5/7] Add to HOME Menu: per-game shortcuts built on the console
-
-A game's options (X) gain "Add to HOME Menu": an icon on the HOME Menu, with
-the game's box art (or its own 3DS icon), that starts Dekopon straight into
-the game and closes back to the HOME Menu when it ends.
-
-The shortcut is built and installed on the console, adapted from NaGaa95's
-Vita3K-nx forwarder (GPL-2.0, also used by aks796's Vista): the nx-hbloader
-based stub in forwarder/hbl is packed into the romfs as fwd/, and the NCA
-headers are encrypted with the key the console's spl derives. The stub reads
-sdmc:/switch/dekopon/forwarders/<program id>.cfg. Each shortcut has its own
-title ID, so overclock tools can keep a profile per game.
+From ba60241c3eb14443290e168dfdc10ad868c97dca Mon Sep 17 00:00:00 2001
+From: VEGA2099 <vega2099@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 17:32:07 -0600
+Subject: [PATCH 5/5] Add to HOME Menu: per-game shortcuts with SteamGridDB
+ artwork (RC1 menu)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01CP9EQh5eu72X3RfXDygQKN
 ---
- src/citra_switch/CMakeLists.txt               |   34 +
+ src/citra_switch/CMakeLists.txt               |   44 +-
  src/citra_switch/citra_switch.cpp             |    7 +
- src/citra_switch/forwarder/forwarder.cpp      | 1559 +++++++++++++++++
- src/citra_switch/forwarder/forwarder.h        |   22 +
+ src/citra_switch/forwarder/forwarder.cpp      | 1593 +++++++++++++++++
+ src/citra_switch/forwarder/forwarder.h        |   23 +
  .../forwarder/forwarder_structs.h             |  259 +++
+ src/citra_switch/forwarder/griddb.cpp         |  227 +++
+ src/citra_switch/forwarder/griddb.h           |   27 +
  src/citra_switch/forwarder/hbl/LICENSE.md     |    5 +
  src/citra_switch/forwarder/hbl/hbl.json       |  263 +++
  src/citra_switch/forwarder/hbl/main.c         |  548 ++++++
  src/citra_switch/forwarder/hbl/trampoline.s   |   47 +
- src/citra_switch/shell/shell_library.cpp      |   46 +
- 10 files changed, 2790 insertions(+)
+ src/citra_switch/menu.cpp                     |  148 +-
+ 12 files changed, 3188 insertions(+), 3 deletions(-)
  create mode 100644 src/citra_switch/forwarder/forwarder.cpp
  create mode 100644 src/citra_switch/forwarder/forwarder.h
  create mode 100644 src/citra_switch/forwarder/forwarder_structs.h
+ create mode 100644 src/citra_switch/forwarder/griddb.cpp
+ create mode 100644 src/citra_switch/forwarder/griddb.h
  create mode 100644 src/citra_switch/forwarder/hbl/LICENSE.md
  create mode 100644 src/citra_switch/forwarder/hbl/hbl.json
  create mode 100644 src/citra_switch/forwarder/hbl/main.c
  create mode 100644 src/citra_switch/forwarder/hbl/trampoline.s
 
 diff --git a/src/citra_switch/CMakeLists.txt b/src/citra_switch/CMakeLists.txt
-index 7390179..34d6883 100644
+index f9da7d7..b298eb7 100644
 --- a/src/citra_switch/CMakeLists.txt
 +++ b/src/citra_switch/CMakeLists.txt
-@@ -26,6 +26,9 @@ add_executable(citra_switch
+@@ -24,6 +24,11 @@ add_executable(citra_switch
      emu_window.cpp
      emu_window.h
      emulation.cpp
 +    forwarder/forwarder.cpp
 +    forwarder/forwarder.h
 +    forwarder/forwarder_structs.h
++    forwarder/griddb.cpp
++    forwarder/griddb.h
+     harfbuzz_stubs.cpp
      # The exception entry stub must be a strong symbol in the executable itself so the linker picks
      # it over libnx's weak __libnx_exception_entry.
-     horizon_exception.cpp
-@@ -135,6 +138,37 @@ add_custom_command(OUTPUT "${DK_ROMFS_STAMP}"
-     VERBATIM)
- set(DK_ROMFS_FILES "${DK_ROMFS_STAMP}")
+@@ -109,6 +114,42 @@ nx_generate_nacp(OUTPUT dekopon.nacp
+     VERSION "${DEKOPON_VERSION}"
+ )
  
 +# HOME Menu shortcut stub (forwarder/hbl, derived from nx-hbloader), built the
 +# same way as its upstream Makefile and packed into the romfs as fwd/.
++set(DK_ROMFS_DIR "${CMAKE_CURRENT_BINARY_DIR}/romfs")
 +set(DK_FWD_SRC "${CMAKE_CURRENT_SOURCE_DIR}/forwarder/hbl")
 +set(DK_FWD_OUT "${DK_ROMFS_DIR}/fwd")
 +set(DK_FWD_ELF "${CMAKE_CURRENT_BINARY_DIR}/fwd_hbl.elf")
@@ -83,24 +80,51 @@ index 7390179..34d6883 100644
 +    COMMAND "${DEVKITPRO}/tools/bin/nacptool" --create "Dekopon" "PalindromicBreadLoaf"
 +        "${DEKOPON_VERSION}" "${DK_FWD_OUT}/default.nacp"
 +    VERBATIM)
-+list(APPEND DK_ROMFS_FILES "${DK_FWD_OUT}/hbl.nso" "${DK_FWD_OUT}/hbl.npdm" "${DK_FWD_OUT}/default.nacp")
++set(DK_FWD_FILES "${DK_FWD_OUT}/hbl.nso" "${DK_FWD_OUT}/hbl.npdm" "${DK_FWD_OUT}/default.nacp")
++add_custom_target(dekopon_fwd DEPENDS ${DK_FWD_FILES})
++dkp_add_asset_target(dekopon_romfs "${DK_ROMFS_DIR}")
++add_dependencies(dekopon_romfs dekopon_fwd)
++set_property(TARGET dekopon_romfs APPEND PROPERTY DKP_ASSET_FILES ${DK_FWD_FILES})
 +
  # Compile deko3d shaders with uam and pack them into the romfs.
+ # Do note that the Deko3D backend was never finished and currently isn't planned to be.
  if (ENABLE_DEKO3D)
-     # This is scuffed but will be replaced with libuamrt whenever I get around
+@@ -117,7 +158,6 @@ if (ENABLE_DEKO3D)
+         REQUIRED)
+ 
+     set(DK_SHADER_SRC_DIR "${CMAKE_SOURCE_DIR}/src/video_core/renderer_deko3d/shaders")
+-    set(DK_ROMFS_DIR "${CMAKE_CURRENT_BINARY_DIR}/romfs")
+     set(DK_ROMFS_SHADER_DIR "${DK_ROMFS_DIR}/shaders")
+     file(MAKE_DIRECTORY "${DK_ROMFS_SHADER_DIR}")
+ 
+@@ -141,7 +181,6 @@ if (ENABLE_DEKO3D)
+     dk_add_shader(ubershader_fsh frag)
+ 
+     add_custom_target(dekopon_shaders DEPENDS ${DK_DKSH_FILES})
+-    dkp_add_asset_target(dekopon_romfs "${DK_ROMFS_DIR}")
+     add_dependencies(dekopon_romfs dekopon_shaders)
+     set_property(TARGET dekopon_romfs APPEND PROPERTY DKP_ASSET_FILES ${DK_DKSH_FILES})
+ 
+@@ -156,5 +195,6 @@ else()
+         OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dekopon.nro"
+         NACP "${CMAKE_CURRENT_BINARY_DIR}/dekopon.nacp"
+         ICON "${CMAKE_CURRENT_SOURCE_DIR}/icon.jpg"
++        ROMFS dekopon_romfs
+     )
+ endif()
 diff --git a/src/citra_switch/citra_switch.cpp b/src/citra_switch/citra_switch.cpp
-index 2b479bd..4b1391e 100644
+index b30b8d6..2d7462b 100644
 --- a/src/citra_switch/citra_switch.cpp
 +++ b/src/citra_switch/citra_switch.cpp
-@@ -15,6 +15,7 @@
+@@ -10,6 +10,7 @@
+ 
+ #include "citra_switch/amiibo_session.h"
  #include "citra_switch/applets/swkbd.h"
++#include "citra_switch/forwarder/forwarder.h"
  #include "citra_switch/updater.h"
  #include "citra_switch/config.h"
-+#include "citra_switch/forwarder/forwarder.h"
- #include "citra_switch/horizon_sampler.h"
  #include "citra_switch/input.h"
- #include "citra_switch/overlay_menu.h"
-@@ -382,6 +383,7 @@ void RunGame(PadState& pad, const std::string& rom) {
+@@ -328,6 +329,7 @@ void RunGame(PadState& pad, const std::string& rom) {
  
  int main(int argc, char* argv[]) {
      SwitchFrontend::SetUpdaterExecutablePath(argc > 0 && argv[0] != nullptr ? argv[0] : "");
@@ -108,7 +132,7 @@ index 2b479bd..4b1391e 100644
      const bool have_socket = R_SUCCEEDED(socketInitializeDefault());
      if (have_socket) {
          nxlinkStdio();
-@@ -432,6 +434,8 @@ int main(int argc, char* argv[]) {
+@@ -359,6 +361,8 @@ int main(int argc, char* argv[]) {
      SwitchFrontend::InitializeInput();
  
      std::string pending_rom = (argc > 1 && argv[1] != nullptr) ? argv[1] : std::string{};
@@ -117,22 +141,22 @@ index 2b479bd..4b1391e 100644
  
      while (appletMainLoop()) {
          std::string rom;
-@@ -457,6 +461,9 @@ int main(int argc, char* argv[]) {
-         StartSixAxis();
-         RunGame(pad, rom);
-         StopSixAxis();
+@@ -376,6 +380,9 @@ int main(int argc, char* argv[]) {
+         if (!rom.empty()) {
+             RunGame(pad, rom);
+         }
 +        if (started_with_rom) {
 +            break;
 +        }
      }
  
-     SwitchFrontend::ShutdownProfileCapture();
+     SwitchFrontend::ShutdownMenu();
 diff --git a/src/citra_switch/forwarder/forwarder.cpp b/src/citra_switch/forwarder/forwarder.cpp
 new file mode 100644
-index 0000000..49f940b
+index 0000000..a912547
 --- /dev/null
 +++ b/src/citra_switch/forwarder/forwarder.cpp
-@@ -0,0 +1,1559 @@
+@@ -0,0 +1,1593 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// HOME Menu shortcuts for Dekopon: a 3DS game on the HOME Menu with its own icon
 +// and name, starting straight into it.
@@ -164,6 +188,7 @@ index 0000000..49f940b
 +#include <switch.h>
 +#include <csetjmp>
 +#include <jpeglib.h>
++#include <png.h>
 +
 +
 +std::string g_forwarderSelfPath;
@@ -931,11 +956,10 @@ index 0000000..49f940b
 +    std::longjmp(reinterpret_cast<JpegError *>(cinfo->err)->jump, 1);
 +}
 +
-+// Decodes a JPEG file to tightly packed RGB.
-+bool decodeJpeg(const std::string &path, std::vector<u8> &rgb, int &width, int &height)
++// Decodes JPEG data to tightly packed RGB.
++bool decodeJpeg(const std::vector<u8> &file, std::vector<u8> &rgb, int &width, int &height)
 +{
-+    std::vector<u8> file;
-+    if (!readFile(path, file))
++    if (file.size() < 4)
 +        return false;
 +    jpeg_decompress_struct cinfo{};
 +    JpegError err{};
@@ -967,6 +991,36 @@ index 0000000..49f940b
 +    jpeg_finish_decompress(&cinfo);
 +    jpeg_destroy_decompress(&cinfo);
 +    return true;
++}
++
++// Decodes PNG data to tightly packed RGB, transparent parts onto black.
++bool decodePng(const std::vector<u8> &file, std::vector<u8> &rgb, int &width, int &height)
++{
++    png_image image{};
++    image.version = PNG_IMAGE_VERSION;
++    if (!png_image_begin_read_from_memory(&image, file.data(), file.size()))
++        return false;
++    if (image.width == 0 || image.height == 0 || image.width > 4096 || image.height > 4096) {
++        png_image_free(&image);
++        return false;
++    }
++    image.format = PNG_FORMAT_RGB;
++    width = static_cast<int>(image.width);
++    height = static_cast<int>(image.height);
++    rgb.resize(PNG_IMAGE_SIZE(image));
++    png_color black{0, 0, 0};
++    if (!png_image_finish_read(&image, &black, rgb.data(), 0, nullptr)) {
++        png_image_free(&image);
++        return false;
++    }
++    return true;
++}
++
++bool decodeImage(const std::vector<u8> &file, std::vector<u8> &rgb, int &width, int &height)
++{
++    if (file.size() >= 4 && file[0] == 0x89 && file[1] == 'P' && file[2] == 'N' && file[3] == 'G')
++        return decodePng(file, rgb, width, height);
++    return decodeJpeg(file, rgb, width, height);
 +}
 +
 +bool encodeJpeg(const std::vector<u8> &rgb, std::vector<u8> &out)
@@ -1059,7 +1113,11 @@ index 0000000..49f940b
 +    std::vector<u8> canvas(static_cast<size_t>(kIconSize) * kIconSize * 3, 0);
 +    std::vector<u8> cover;
 +    int w = 0, h = 0;
-+    if (!request.cover_jpeg_path.empty() && decodeJpeg(request.cover_jpeg_path, cover, w, h)) {
++    std::vector<u8> coverFile;
++    if (!request.art_image.empty() && decodeImage(request.art_image, cover, w, h)) {
++        drawCover(cover, w, h, canvas);
++    } else if (!request.cover_jpeg_path.empty() && readFile(request.cover_jpeg_path, coverFile) &&
++               decodeImage(coverFile, cover, w, h)) {
 +        drawCover(cover, w, h, canvas);
 +    } else if (request.icon_size > 0 &&
 +               request.icon_rgba.size() >= static_cast<size_t>(request.icon_size) * request.icon_size) {
@@ -1694,10 +1752,10 @@ index 0000000..49f940b
 +#endif // __SWITCH2__
 diff --git a/src/citra_switch/forwarder/forwarder.h b/src/citra_switch/forwarder/forwarder.h
 new file mode 100644
-index 0000000..9285d97
+index 0000000..ebcdd8f
 --- /dev/null
 +++ b/src/citra_switch/forwarder/forwarder.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,23 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +// HOME Menu shortcuts for Dekopon. Adapted from NaGaa95's Vita3K-nx (GPL-2.0).
 +#pragma once
@@ -1713,7 +1771,8 @@ index 0000000..9285d97
 +    std::string key;             // Stable, [A-Za-z0-9_-] only: the shortcut's ID comes from it.
 +    std::string name;            // HOME Menu title.
 +    std::string rom_path;        // Passed to Dekopon as argv[1].
-+    std::string cover_jpeg_path; // Box art, if downloaded. Preferred for the icon.
++    std::vector<std::uint8_t> art_image; // SteamGridDB artwork (JPEG or PNG). Preferred for the icon.
++    std::string cover_jpeg_path; // Box art, if downloaded. Used without SteamGridDB artwork.
 +    std::vector<std::uint32_t> icon_rgba; // The SMDH icon (RGBA8888), used without box art.
 +    int icon_size{};
 +};
@@ -1985,6 +2044,272 @@ index 0000000..736ff98
 +    u8 storage_id;
 +    u8 padding[0x7];
 +};
+diff --git a/src/citra_switch/forwarder/griddb.cpp b/src/citra_switch/forwarder/griddb.cpp
+new file mode 100644
+index 0000000..15add52
+--- /dev/null
++++ b/src/citra_switch/forwarder/griddb.cpp
+@@ -0,0 +1,227 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// SteamGridDB artwork for HOME Menu shortcuts. The search and queries follow
++// NaGaa95's Vita3K-nx (switch-launcher/source/griddb.cpp, GPL-2.0), here over
++// Dekopon's curl and nlohmann::json.
++
++#include "citra_switch/forwarder/griddb.h"
++
++#include <cctype>
++#include <cerrno>
++#include <cstdio>
++#include <string_view>
++
++#include <curl/curl.h>
++#include <nlohmann/json.hpp>
++
++namespace SwitchFrontend::GridDb {
++
++namespace {
++
++constexpr const char* kKeyFile = "sdmc:/switch/dekopon/steamgriddb.txt";
++constexpr const char* kApi = "https://www.steamgriddb.com/api/v2/";
++constexpr std::size_t kMaxBody = 8 * 1024 * 1024;
++
++std::size_t WriteBody(char* data, std::size_t size, std::size_t count, void* user) {
++    auto* body = static_cast<std::string*>(user);
++    const std::size_t bytes = size * count;
++    if (body->size() + bytes > kMaxBody) {
++        return 0;
++    }
++    body->append(data, bytes);
++    return bytes;
++}
++
++// GET with an optional bearer key. Returns the HTTP status, or -1 on a transfer failure.
++long Get(const std::string& url, const std::string& key, std::string& body) {
++    body.clear();
++    CURL* curl = curl_easy_init();
++    if (curl == nullptr) {
++        return -1;
++    }
++    curl_slist* headers = nullptr;
++    if (!key.empty()) {
++        headers = curl_slist_append(headers, ("Authorization: Bearer " + key).c_str());
++    }
++    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
++    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Dekopon-HOME");
++    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
++    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
++    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 8L);
++    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
++    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
++    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteBody);
++    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
++    if (headers != nullptr) {
++        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
++    }
++    const CURLcode result = curl_easy_perform(curl);
++    long status = 0;
++    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
++    curl_slist_free_all(headers);
++    curl_easy_cleanup(curl);
++    return result == CURLE_OK ? status : -1;
++}
++
++std::string UrlEncode(std::string_view text) {
++    static const char* hex = "0123456789ABCDEF";
++    std::string out;
++    for (const unsigned char c : text) {
++        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
++            out.push_back(static_cast<char>(c));
++        } else {
++            out.push_back('%');
++            out.push_back(hex[c >> 4]);
++            out.push_back(hex[c & 15]);
++        }
++    }
++    return out;
++}
++
++// The title's first line, without trademark signs, for the search.
++std::string SearchTitle(const std::string& title) {
++    std::string line = title.substr(0, title.find_first_of("\r\n"));
++    std::string out;
++    for (std::size_t i = 0; i < line.size(); i++) {
++        // U+2122 (TM) and U+00AE (R) in UTF-8.
++        if (line.compare(i, 3, "\xE2\x84\xA2") == 0) {
++            i += 2;
++            continue;
++        }
++        if (line.compare(i, 2, "\xC2\xAE") == 0) {
++            i += 1;
++            continue;
++        }
++        out.push_back(line[i]);
++    }
++    while (!out.empty() && std::isspace(static_cast<unsigned char>(out.back()))) {
++        out.pop_back();
++    }
++    return out;
++}
++
++// The "url" of the first entry in a SteamGridDB list response, or empty.
++std::string FirstUrl(const std::string& body) {
++    const auto json = nlohmann::json::parse(body, nullptr, false);
++    if (json.is_discarded() || !json.value("success", false) || !json.contains("data") ||
++        !json["data"].is_array()) {
++        return {};
++    }
++    for (const auto& entry : json["data"]) {
++        if (entry.contains("url") && entry["url"].is_string()) {
++            return entry["url"].get<std::string>();
++        }
++    }
++    return {};
++}
++
++bool IsImage(const std::string& data) {
++    if (data.size() < 8) {
++        return false;
++    }
++    const auto* p = reinterpret_cast<const unsigned char*>(data.data());
++    const bool jpeg = p[0] == 0xFF && p[1] == 0xD8;
++    const bool png = p[0] == 0x89 && p[1] == 'P' && p[2] == 'N' && p[3] == 'G';
++    return jpeg || png;
++}
++
++} // namespace
++
++std::string ReadApiKey() {
++    std::string key;
++    if (FILE* file = std::fopen(kKeyFile, "rb")) {
++        char buf[128]{};
++        const std::size_t read = std::fread(buf, 1, sizeof(buf) - 1, file);
++        std::fclose(file);
++        for (std::size_t i = 0; i < read; i++) {
++            const unsigned char c = static_cast<unsigned char>(buf[i]);
++            if (c == '\r' || c == '\n') {
++                break;
++            }
++            if (std::isalnum(c)) {
++                key.push_back(static_cast<char>(c));
++            }
++        }
++    }
++    return key;
++}
++
++std::string NormaliseKey(const std::string& key) {
++    std::string out;
++    for (const unsigned char c : key) {
++        if (std::isalnum(c)) {
++            out.push_back(static_cast<char>(c));
++        }
++    }
++    return out;
++}
++
++bool SaveApiKey(const std::string& key) {
++    const std::string clean = NormaliseKey(key);
++    if (clean.empty()) {
++        return std::remove(kKeyFile) == 0 || errno == ENOENT;
++    }
++    FILE* file = std::fopen(kKeyFile, "wb");
++    if (file == nullptr) {
++        return false;
++    }
++    const std::string line = clean + "\n";
++    const bool ok = std::fwrite(line.data(), 1, line.size(), file) == line.size();
++    return std::fclose(file) == 0 && ok;
++}
++
++bool FetchSquareArt(const std::string& api_key, const std::string& title,
++                    std::vector<std::uint8_t>& image, std::string& reason) {
++    image.clear();
++    if (api_key.empty()) {
++        reason = "no SteamGridDB key";
++        return false;
++    }
++    const std::string query = SearchTitle(title);
++    if (query.empty()) {
++        reason = "no title to search";
++        return false;
++    }
++
++    std::string body;
++    long status = Get(std::string{kApi} + "search/autocomplete/" + UrlEncode(query), api_key, body);
++    if (status == 401 || status == 403) {
++        reason = "SteamGridDB rejected the API key";
++        return false;
++    }
++    if (status != 200) {
++        reason = "SteamGridDB search failed (" + std::to_string(status) + ")";
++        return false;
++    }
++    const auto results = nlohmann::json::parse(body, nullptr, false);
++    if (results.is_discarded() || !results.contains("data") || !results["data"].is_array() ||
++        results["data"].empty() || !results["data"][0].contains("id")) {
++        reason = "SteamGridDB has no game named \"" + query + "\"";
++        return false;
++    }
++    const long long game = results["data"][0]["id"].get<long long>();
++
++    const std::string id = std::to_string(game);
++    const std::string lookups[] = {
++        std::string{kApi} + "grids/game/" + id +
++            "?dimensions=512x512,1024x1024&types=static&nsfw=false&humor=false",
++        std::string{kApi} + "icons/game/" + id + "?types=static&nsfw=false&humor=false",
++    };
++    for (const std::string& lookup : lookups) {
++        if (Get(lookup, api_key, body) != 200) {
++            continue;
++        }
++        const std::string url = FirstUrl(body);
++        if (url.empty()) {
++            continue;
++        }
++        std::string data;
++        if (Get(url, {}, data) == 200 && IsImage(data)) {
++            image.assign(data.begin(), data.end());
++            return true;
++        }
++    }
++    reason = "SteamGridDB has no square artwork for \"" + query + "\"";
++    return false;
++}
++
++} // namespace SwitchFrontend::GridDb
+diff --git a/src/citra_switch/forwarder/griddb.h b/src/citra_switch/forwarder/griddb.h
+new file mode 100644
+index 0000000..8f74a9b
+--- /dev/null
++++ b/src/citra_switch/forwarder/griddb.h
+@@ -0,0 +1,27 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// SteamGridDB artwork for HOME Menu shortcuts. The search and queries follow
++// NaGaa95's Vita3K-nx (switch-launcher/source/griddb.cpp, GPL-2.0).
++#pragma once
++
++#include <cstdint>
++#include <string>
++#include <vector>
++
++namespace SwitchFrontend::GridDb {
++
++// The user's SteamGridDB API key, from sdmc:/switch/dekopon/steamgriddb.txt (first line).
++// Empty when the file is missing: SteamGridDB is then simply not used.
++std::string ReadApiKey();
++
++// Saves (or, when empty, removes) the key. Returns false if the file can't be written.
++bool SaveApiKey(const std::string& key);
++
++// Keeps only the characters an API key has.
++std::string NormaliseKey(const std::string& key);
++
++// Square artwork (a 512x512/1024x1024 grid, or else an icon) for a game title.
++// Returns the image file's bytes (JPEG or PNG), or false with a reason.
++bool FetchSquareArt(const std::string& api_key, const std::string& title,
++                    std::vector<std::uint8_t>& image, std::string& reason);
++
++} // namespace SwitchFrontend::GridDb
 diff --git a/src/citra_switch/forwarder/hbl/LICENSE.md b/src/citra_switch/forwarder/hbl/LICENSE.md
 new file mode 100644
 index 0000000..a25f02b
@@ -2873,77 +3198,207 @@ index 0000000..a1cb00c
 +    svc 0x28        // svcReturnFromException
 +
 +.cfi_endproc
-diff --git a/src/citra_switch/shell/shell_library.cpp b/src/citra_switch/shell/shell_library.cpp
-index bb766b7..7c159a3 100644
---- a/src/citra_switch/shell/shell_library.cpp
-+++ b/src/citra_switch/shell/shell_library.cpp
-@@ -19,6 +19,7 @@
+diff --git a/src/citra_switch/menu.cpp b/src/citra_switch/menu.cpp
+index 631a891..27cc73e 100644
+--- a/src/citra_switch/menu.cpp
++++ b/src/citra_switch/menu.cpp
+@@ -24,6 +24,8 @@
+ #include FT_FREETYPE_H
  
  #include "citra_switch/config.h"
- #include "citra_switch/covers.h"
 +#include "citra_switch/forwarder/forwarder.h"
++#include "citra_switch/forwarder/griddb.h"
+ #include "citra_switch/input.h"
+ #include "citra_switch/menu.h"
  #include "citra_switch/menu_data.h"
- #include "citra_switch/save_manager.h"
- #include "citra_switch/shell/shell.h"
-@@ -307,6 +308,50 @@ private:
-     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
- };
+@@ -1011,6 +1013,8 @@ void DrawTitleDetails(Canvas& c, const GameEntry& game, const TitleDetails& deta
+         hx += DrawHint(c, hx, hy, "Y", "Manage Saves") + 22;
+         hx += DrawHint(c, hx, hy, "A", "Game Settings") + 22;
+     }
++    hx += DrawHint(c, hx, hy, "ZR", "Add to HOME Menu") + 22;
++    hx += DrawHint(c, hx, hy, "ZL", "SteamGridDB Key") + 22;
+     DrawHint(c, hx, hy, "B", "Close");
+ }
  
-+// A stable key for a game's HOME Menu shortcut: its title ID when known, otherwise a hash of its path.
-+std::string ShortcutKey(const GameEntry& game) {
-+    if (game.program_id != 0) {
-+        return FormatTitleId(game.program_id);
-+    }
-+    std::uint64_t hash = 1469598103934665603ULL;
-+    for (const unsigned char c : game.path) {
-+        hash = (hash ^ c) * 1099511628211ULL;
-+    }
-+    char buf[24];
-+    std::snprintf(buf, sizeof(buf), "path-%016llx", static_cast<unsigned long long>(hash));
-+    return buf;
-+}
-+
-+void AddToHomeMenu(const GameEntry& game) {
-+    auto request = std::make_shared<ForwarderRequest>();
-+    request->key = ShortcutKey(game);
-+    request->name = game.title;
-+    request->rom_path = game.path;
-+    const std::string id = Covers::GameTdbId(game.product_code);
-+    if (!id.empty()) {
-+        const std::string cover = Covers::CachedCoverPath(id);
-+        if (FILE* file = std::fopen(cover.c_str(), "rb")) {
-+            std::fclose(file);
-+            request->cover_jpeg_path = cover;
+@@ -1323,6 +1327,8 @@ public:
+                 }
+             } else if (update_download_active || UpdateModalOpen()) {
+                 // The worker is pumped above and its modal is drawn below.
++            } else if (shortcut_active) {
++                PumpShortcut();
+             } else if (install_active) {
+                 PumpInstall();
+             } else if (confirm) {
+@@ -1342,7 +1348,11 @@ public:
+                 if ((down & HidNpadButton_X) && game.insertable) {
+                     SetInsertedCartridge(GetInsertedCartridge() == game.path ? "" : game.path);
+                 }
+-                if ((down & HidNpadButton_Y) && game.program_id != 0) {
++                if (down & HidNpadButton_ZR) {
++                    AddToHomeMenu(game);
++                } else if (down & HidNpadButton_ZL) {
++                    PromptGridDbKey();
++                } else if ((down & HidNpadButton_Y) && game.program_id != 0) {
+                     OpenSaves();
+                 } else if ((down & HidNpadButton_A) && game.program_id != 0) {
+                     OpenPerGameSettings();
+@@ -1399,6 +1409,9 @@ public:
+         if (install_thread.joinable()) {
+             install_thread.join();
+         }
++        if (shortcut_thread.joinable()) {
++            shortcut_thread.join();
 +        }
+         updater_cancel = true;
+         if (updater_thread.joinable()) {
+             updater_thread.join();
+@@ -1500,6 +1513,136 @@ private:
+     int install_scroll = 0;
+     bool install_listed = false; // Whether install_dir has been read at least once.
+ 
++    // HOME Menu shortcut worker: SteamGridDB art (when a key is set) and the forwarder build.
++    std::thread shortcut_thread;
++    std::atomic<bool> shortcut_done{false};
++    bool shortcut_active = false;
++    bool shortcut_ok = false;
++    bool griddb_key_asked = false;
++    std::string shortcut_title;
++    std::string shortcut_error;
++    std::string shortcut_art;
++
++    static std::string ShortcutKey(const GameEntry& game) {
++        if (game.program_id != 0) {
++            return FormatTitleId(game.program_id);
++        }
++        std::uint64_t hash = 1469598103934665603ULL;
++        for (const unsigned char ch : game.path) {
++            hash = (hash ^ ch) * 1099511628211ULL;
++        }
++        char buf[24];
++        std::snprintf(buf, sizeof(buf), "path-%016llx", static_cast<unsigned long long>(hash));
++        return buf;
 +    }
-+    request->icon_rgba = game.icon;
-+    request->icon_size = game.icon_size;
 +
-+    auto ok = std::make_shared<bool>(false);
-+    auto error = std::make_shared<std::string>();
-+    RunInBackground(
-+        "Adding " + game.title + " to the HOME Menu...",
-+        [request, ok, error] { *ok = forwarder_create(*request, *error); },
-+        [ok, error, title = game.title] {
-+            if (*ok) {
-+                ShowMessage(title + " is on the HOME Menu now. Its icon starts the game directly.");
-+            } else {
-+                ShowMessage("The shortcut could not be created.\n\n" + *error);
++    void PromptGridDbKey() {
++        const auto entered = PromptSettingText("SteamGridDB API key",
++                                               "Free key: steamgriddb.com > Preferences > API",
++                                               GridDb::ReadApiKey(), 64);
++        if (!entered) {
++            return;
++        }
++        if (!GridDb::SaveApiKey(*entered)) {
++            ShowNotice("Could not save the SteamGridDB key", true);
++            return;
++        }
++        ShowNotice(GridDb::NormaliseKey(*entered).empty() ? "SteamGridDB key removed"
++                                                          : "SteamGridDB key saved",
++                   false);
++    }
++
++    // Asks once per session for a SteamGridDB key when none is set; skipping keeps the 3DS icon.
++    void AddToHomeMenu(const GameEntry& game) {
++        if (shortcut_active) {
++            return;
++        }
++        if (GridDb::ReadApiKey().empty() && !griddb_key_asked) {
++            griddb_key_asked = true;
++            confirm = ConfirmPrompt{
++                "Add to HOME Menu",
++                {"Use SteamGridDB artwork for the HOME Menu icon?",
++                 "It needs your free SteamGridDB API key, entered once.",
++                 "Without it the game's own icon is used."},
++                "B: use the game's icon",
++                "Enter key",
++                [this, game] {
++                    PromptGridDbKey();
++                    StartShortcut(game);
++                },
++                [this, game] { StartShortcut(game); }};
++            return;
++        }
++        StartShortcut(game);
++    }
++
++    void StartShortcut(const GameEntry& game) {
++        if (shortcut_thread.joinable()) {
++            shortcut_thread.join();
++        }
++        shortcut_title = game.title;
++        shortcut_error.clear();
++        shortcut_art.clear();
++        shortcut_ok = false;
++        shortcut_done = false;
++        shortcut_active = true;
++        ForwarderRequest request;
++        request.key = ShortcutKey(game);
++        request.name = game.title;
++        request.rom_path = game.path;
++        request.icon_rgba = game.icon;
++        request.icon_size = game.icon_size;
++        shortcut_thread = std::thread([this, request = std::move(request)]() mutable {
++            const std::string key = GridDb::ReadApiKey();
++            if (!key.empty()) {
++                std::string reason;
++                if (GridDb::FetchSquareArt(key, request.name, request.art_image, reason)) {
++                    shortcut_art = "Icon: SteamGridDB.";
++                } else {
++                    shortcut_art = "Icon: the game's own icon (" + reason + ").";
++                }
 +            }
++            shortcut_ok = forwarder_create(request, shortcut_error);
++            shortcut_done = true;
 +        });
-+}
++    }
 +
- class TitleView : public brls::Box {
- public:
-     explicit TitleView(GameEntry game) : brls::Box(brls::Axis::COLUMN), game(std::move(game)) {
-@@ -333,6 +378,7 @@ private:
-     void Rebuild() {
-         const GameEntry& g = game;
-         AddCell(box, "Launch", {}, [path = g.path] { RequestLaunch(path); });
-+        AddCell(box, "Add to HOME Menu", "Icon that starts this game", [g] { AddToHomeMenu(g); });
-         if (g.program_id != 0) {
-             settings_cell = AddCell(box, "Game settings", SettingsText(),
-                                     [g] { OpenPerGameSettings(g); });
++    void PumpShortcut() {
++        if (!shortcut_done) {
++            return;
++        }
++        shortcut_thread.join();
++        shortcut_active = false;
++        const int max_w = InfoCardTextW();
++        InfoCard card;
++        card.title = "Add to HOME Menu";
++        if (shortcut_ok) {
++            card.pages.push_back(MakeInfoPage(
++                shortcut_title,
++                {"It is on the HOME Menu now. Its icon starts the game directly.", "",
++                 shortcut_art},
++                max_w));
++        } else {
++            card.pages.push_back(MakeInfoPage(
++                shortcut_title, {"The shortcut could not be created.", "", shortcut_error},
++                max_w));
++        }
++        info_card = std::move(card);
++    }
++
++    void DrawShortcutProgress(Canvas& c) {
++        const int w = std::min(560, g_screen_w - 48);
++        constexpr int h = 112;
++        const int x = (g_screen_w - w) / 2;
++        const int y = (g_screen_h - h) / 2;
++        c.FillRect(0, 0, g_screen_w, g_screen_h, MakeColor(0x10, 0x11, 0x13, 0xC0));
++        c.RoundBorder(x, y, w, h, 14, 2, kColBadge, kColSurface);
++        g_font.Draw(c, x + 24, y + 44,
++                    g_font.Truncate("Adding " + shortcut_title + " to the HOME Menu", 20, w - 48),
++                    20, kColText);
++        g_font.Draw(c, x + 24, y + 80, "This takes a few seconds", 18, kColTextDim);
++    }
++
+     // The installation worker.
+     std::thread install_thread;
+     std::atomic<bool> install_done{false};
+@@ -3523,6 +3666,9 @@ private:
+         if (install_active) {
+             DrawInstallProgress(c);
+         }
++        if (shortcut_active) {
++            DrawShortcutProgress(c);
++        }
+         if (UpdateModalOpen()) {
+             DrawUpdateCheckProgress(c);
+         }
 -- 
 2.43.0
 

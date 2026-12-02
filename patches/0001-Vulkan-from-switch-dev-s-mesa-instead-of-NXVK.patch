@@ -1,7 +1,7 @@
-From 528c5b62a2be3ece1a326ce8ca4c43fb5142a4b4 Mon Sep 17 00:00:00 2001
+From 6abcda0afec631d68612fa300520ca58e3641bfd Mon Sep 17 00:00:00 2001
 From: danfromtico <tiicu@proton.me>
 Date: Wed, 21 Oct 2026 20:43:21 -0300
-Subject: [PATCH 1/7] Vulkan from switch-dev's mesa instead of NXVK
+Subject: [PATCH 1/5] Vulkan from switch-dev's mesa instead of NXVK
 
  Links the mesa-switch NVK libvulkan.a of ghcr.io/autorunhq/switch-dev:2026.10.12. NXVK's submodule is gone. libvulkan.a brings its own posix_memalign, so ours is left out in Vulkan builds.
 ---
@@ -13,7 +13,7 @@ Subject: [PATCH 1/7] Vulkan from switch-dev's mesa instead of NXVK
  5 files changed, 18 insertions(+), 76 deletions(-)
 
 diff --git a/.gitmodules b/.gitmodules
-index bfd0b05..d6ec0e4 100644
+index d38b8fc..0afb71b 100644
 --- a/.gitmodules
 +++ b/.gitmodules
 @@ -109,10 +109,6 @@
@@ -28,10 +28,10 @@ index bfd0b05..d6ec0e4 100644
  	path = externals/libusbhsfs/libusbhsfs
  	url = https://github.com/DarkMatterCore/libusbhsfs.git
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 18fec6e..98ab61e 100644
+index 645fd79..333af5a 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -235,9 +235,9 @@ if (DEKOPON)
+@@ -229,9 +229,9 @@ if (DEKOPON)
          set(ENABLE_VULKAN OFF CACHE BOOL "Superseded by Deko3D" FORCE)
          set(ENABLE_OPENGL OFF CACHE BOOL "Superseded by Deko3D" FORCE)
      else()
@@ -43,7 +43,7 @@ index 18fec6e..98ab61e 100644
          else()
              set(ENABLE_OPENGL ON CACHE BOOL "CURRENTLY BROKEN PLEASE DONT USE" FORCE)
          endif()
-@@ -359,9 +359,6 @@ function(check_submodules_present)
+@@ -353,9 +353,6 @@ function(check_submodules_present)
      string(REGEX MATCHALL "path *= *[^ \t\r\n]*" gitmodules ${gitmodules})
      foreach(module ${gitmodules})
          string(REGEX REPLACE "path *= *" "" module ${module})
@@ -54,11 +54,11 @@ index 18fec6e..98ab61e 100644
              message(SEND_ERROR "Git submodule ${module} not found.\n"
                      "Please run: git submodule update --init --recursive")
 diff --git a/externals/CMakeLists.txt b/externals/CMakeLists.txt
-index 92869d8..230f64e 100644
+index 989e346..fe8c9aa 100644
 --- a/externals/CMakeLists.txt
 +++ b/externals/CMakeLists.txt
-@@ -572,70 +572,19 @@ if (DEKOPON)
-     set(BOREALIS_ROMFS_FILES ${BOREALIS_ROMFS_FILES} PARENT_SCOPE)
+@@ -565,70 +565,19 @@ if (DEKOPON)
+     add_subdirectory(libusbhsfs EXCLUDE_FROM_ALL)
  endif()
  
 -# NXVK  is consumed as a set of prebuilt static archives rather than an add_subdirectory.
@@ -138,18 +138,18 @@ index 92869d8..230f64e 100644
          "-Wl,--end-group"
      )
 diff --git a/src/citra_switch/CMakeLists.txt b/src/citra_switch/CMakeLists.txt
-index 06c7c87..7390179 100644
+index 247f29f..f9da7d7 100644
 --- a/src/citra_switch/CMakeLists.txt
 +++ b/src/citra_switch/CMakeLists.txt
-@@ -33,6 +33,7 @@ add_executable(citra_switch
+@@ -30,6 +30,7 @@ add_executable(citra_switch
+     horizon_exception.cpp
+     horizon_exception_entry.S
      horizon_exception_entry.h
-     bench.cpp
-     bench.h
 +    horizon_libc_compat.cpp
-     horizon_sampler.cpp
-     horizon_sampler.h
      horizon_sys_stubs.cpp
-@@ -68,10 +69,6 @@ add_executable(citra_switch
+     input.cpp
+     input.h
+@@ -52,10 +53,6 @@ add_executable(citra_switch
      usb_storage.h
  )
  
@@ -158,9 +158,9 @@ index 06c7c87..7390179 100644
 -endif()
 -
  # oaknut_horizon_jit is pulled in transitively via oaknut
- target_link_libraries(citra_switch PRIVATE citra_core citra_common inih usbhsfs oaknut borealis)
+ target_link_libraries(citra_switch PRIVATE citra_core citra_common inih usbhsfs)
  
-@@ -116,9 +113,9 @@ if (ENABLE_OPENGL)
+@@ -101,9 +98,9 @@ if (ENABLE_OPENGL)
          ${SWITCH_EGL} ${SWITCH_GLESV2} ${SWITCH_GLAPI} ${SWITCH_DRM_NOUVEAU})
  endif()
  
