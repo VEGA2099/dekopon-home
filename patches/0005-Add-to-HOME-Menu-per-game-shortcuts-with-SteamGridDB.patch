@@ -1,8 +1,8 @@
-From ba60241c3eb14443290e168dfdc10ad868c97dca Mon Sep 17 00:00:00 2001
+From 64ee69a898c62091f18262c7532a5d135c5b2c93 Mon Sep 17 00:00:00 2001
 From: VEGA2099 <vega2099@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 17:32:07 -0600
-Subject: [PATCH 5/5] Add to HOME Menu: per-game shortcuts with SteamGridDB
- artwork (RC1 menu)
+Subject: [PATCH] Add to HOME Menu: per-game shortcuts with SteamGridDB artwork
+ (RC1 menu)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01CP9EQh5eu72X3RfXDygQKN
@@ -2046,7 +2046,7 @@ index 0000000..736ff98
 +};
 diff --git a/src/citra_switch/forwarder/griddb.cpp b/src/citra_switch/forwarder/griddb.cpp
 new file mode 100644
-index 0000000..15add52
+index 0000000..840edf4
 --- /dev/null
 +++ b/src/citra_switch/forwarder/griddb.cpp
 @@ -0,0 +1,227 @@
@@ -2063,7 +2063,7 @@ index 0000000..15add52
 +#include <string_view>
 +
 +#include <curl/curl.h>
-+#include <nlohmann/json.hpp>
++#include <json.hpp>
 +
 +namespace SwitchFrontend::GridDb {
 +
