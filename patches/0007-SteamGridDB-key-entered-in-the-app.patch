@@ -1,0 +1,163 @@
+From e4a6e31629ebb34ac2b6f46b2f43767577a9c914 Mon Sep 17 00:00:00 2001
+From: VEGA2099 <VEGA2099@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 15:47:50 -0600
+Subject: [PATCH 7/7] SteamGridDB key entered in the app
+
+Like NaGaa95's emulators, the key is typed in on the console: Library tools
+gain "SteamGridDB API Key", and the first shortcut of a session without a key
+offers to enter it (or to go on with the box art). It is kept in
+sdmc:/switch/dekopon/steamgriddb.txt.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CP9EQh5eu72X3RfXDygQKN
+---
+ src/citra_switch/forwarder/griddb.cpp    | 25 +++++++++++
+ src/citra_switch/forwarder/griddb.h      |  6 +++
+ src/citra_switch/shell/shell_library.cpp | 54 +++++++++++++++++++++++-
+ 3 files changed, 84 insertions(+), 1 deletion(-)
+
+diff --git a/src/citra_switch/forwarder/griddb.cpp b/src/citra_switch/forwarder/griddb.cpp
+index 0cc2839..15add52 100644
+--- a/src/citra_switch/forwarder/griddb.cpp
++++ b/src/citra_switch/forwarder/griddb.cpp
+@@ -6,6 +6,7 @@
+ #include "citra_switch/forwarder/griddb.h"
+ 
+ #include <cctype>
++#include <cerrno>
+ #include <cstdio>
+ #include <string_view>
+ 
+@@ -144,6 +145,30 @@ std::string ReadApiKey() {
+     return key;
+ }
+ 
++std::string NormaliseKey(const std::string& key) {
++    std::string out;
++    for (const unsigned char c : key) {
++        if (std::isalnum(c)) {
++            out.push_back(static_cast<char>(c));
++        }
++    }
++    return out;
++}
++
++bool SaveApiKey(const std::string& key) {
++    const std::string clean = NormaliseKey(key);
++    if (clean.empty()) {
++        return std::remove(kKeyFile) == 0 || errno == ENOENT;
++    }
++    FILE* file = std::fopen(kKeyFile, "wb");
++    if (file == nullptr) {
++        return false;
++    }
++    const std::string line = clean + "\n";
++    const bool ok = std::fwrite(line.data(), 1, line.size(), file) == line.size();
++    return std::fclose(file) == 0 && ok;
++}
++
+ bool FetchSquareArt(const std::string& api_key, const std::string& title,
+                     std::vector<std::uint8_t>& image, std::string& reason) {
+     image.clear();
+diff --git a/src/citra_switch/forwarder/griddb.h b/src/citra_switch/forwarder/griddb.h
+index 374730e..8f74a9b 100644
+--- a/src/citra_switch/forwarder/griddb.h
++++ b/src/citra_switch/forwarder/griddb.h
+@@ -13,6 +13,12 @@ namespace SwitchFrontend::GridDb {
+ // Empty when the file is missing: SteamGridDB is then simply not used.
+ std::string ReadApiKey();
+ 
++// Saves (or, when empty, removes) the key. Returns false if the file can't be written.
++bool SaveApiKey(const std::string& key);
++
++// Keeps only the characters an API key has.
++std::string NormaliseKey(const std::string& key);
++
+ // Square artwork (a 512x512/1024x1024 grid, or else an icon) for a game title.
+ // Returns the image file's bytes (JPEG or PNG), or false with a reason.
+ bool FetchSquareArt(const std::string& api_key, const std::string& title,
+diff --git a/src/citra_switch/shell/shell_library.cpp b/src/citra_switch/shell/shell_library.cpp
+index b07d9ca..119666b 100644
+--- a/src/citra_switch/shell/shell_library.cpp
++++ b/src/citra_switch/shell/shell_library.cpp
+@@ -323,7 +323,7 @@ std::string ShortcutKey(const GameEntry& game) {
+     return buf;
+ }
+ 
+-void AddToHomeMenu(const GameEntry& game) {
++void CreateShortcut(const GameEntry& game) {
+     auto request = std::make_shared<ForwarderRequest>();
+     request->key = ShortcutKey(game);
+     request->name = game.title;
+@@ -370,6 +370,42 @@ void AddToHomeMenu(const GameEntry& game) {
+         });
+ }
+ 
++// Asked once per session when no SteamGridDB key is set; skipping keeps the box art.
++bool s_griddb_key_asked = false;
++
++bool PromptSteamGridDbKey(const std::string& header) {
++    const auto entered = PromptText(header, "Free key: steamgriddb.com > Preferences > API",
++                                    GridDb::ReadApiKey(), 64);
++    if (!entered) {
++        return false;
++    }
++    if (!GridDb::SaveApiKey(*entered)) {
++        brls::Application::notify("Could not save the SteamGridDB key");
++        return false;
++    }
++    brls::Application::notify(GridDb::NormaliseKey(*entered).empty() ? "SteamGridDB key removed"
++                                                                     : "SteamGridDB key saved");
++    return true;
++}
++
++void AddToHomeMenu(const GameEntry& game) {
++    if (GridDb::ReadApiKey().empty() && !s_griddb_key_asked) {
++        s_griddb_key_asked = true;
++        Confirm("Use SteamGridDB artwork for the HOME Menu icon?\n\nIt needs your free SteamGridDB "
++                "API key, entered once. Without it the box art or the game's own icon is used.",
++                "Enter key",
++                [game] {
++                    brls::sync([game] {
++                        PromptSteamGridDbKey("SteamGridDB API key");
++                        CreateShortcut(game);
++                    });
++                },
++                [game] { brls::sync([game] { CreateShortcut(game); }); });
++        return;
++    }
++    CreateShortcut(game);
++}
++
+ class TitleView : public brls::Box {
+ public:
+     explicit TitleView(GameEntry game) : brls::Box(brls::Axis::COLUMN), game(std::move(game)) {
+@@ -816,9 +852,25 @@ public:
+                                                   " freed");
+                     });
+         });
++        griddb_cell = AddCell(box, "SteamGridDB API Key", KeyText(), [this] {
++            brls::sync([this] {
++                if (PromptSteamGridDbKey("SteamGridDB API key (empty to remove)")) {
++                    griddb_cell->setDetailText(KeyText());
++                }
++            });
++        });
+         AddNote(box, "Covers come from GameTDB and are kept in " + GetActiveUserDir() +
+                          "cache/covers/.");
++        AddNote(box, "HOME Menu shortcuts use SteamGridDB artwork when a key is set. The key is "
++                     "kept in sdmc:/switch/dekopon/steamgriddb.txt.");
+     }
++
++private:
++    static std::string KeyText() {
++        return GridDb::ReadApiKey().empty() ? "Not set (box art is used)" : "Set";
++    }
++
++    Row* griddb_cell{};
+ };
+ 
+ void ReportUsbChange() {
+-- 
+2.43.0
+

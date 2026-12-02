@@ -1,7 +1,7 @@
 From eb0324e6d40f37ff4133888e86dab2c3af838a08 Mon Sep 17 00:00:00 2001
 From: danfromtico <tiicu@proton.me>
 Date: Wed, 21 Oct 2026 20:43:22 -0300
-Subject: [PATCH 3/6] A second shader worker
+Subject: [PATCH 3/7] A second shader worker
 
  One long shader compile no longer stalls the rest of the queue, for fewer freezes.
 ---

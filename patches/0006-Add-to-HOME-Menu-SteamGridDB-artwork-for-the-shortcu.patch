@@ -1,7 +1,7 @@
 From 8ece3b1b552887395fb61aee64f93aa654e05374 Mon Sep 17 00:00:00 2001
 From: VEGA2099 <VEGA2099@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 15:38:18 -0600
-Subject: [PATCH 6/6] Add to HOME Menu: SteamGridDB artwork for the shortcut
+Subject: [PATCH 6/7] Add to HOME Menu: SteamGridDB artwork for the shortcut
  icon
 
 With a SteamGridDB API key in sdmc:/switch/dekopon/steamgriddb.txt, the
